@@ -176,6 +176,10 @@ def get_key():
                     return 'left'
                 elif ch3 == 'C':
                     return 'right'
+                elif ch3 == 'A':
+                    return 'up'
+                elif ch3 == 'B':
+                    return 'down'
         return ch
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
@@ -219,7 +223,7 @@ def print_ui(current_sample: str, round_num: int, param_name: str,
             print(f"    Round {h['round']}: {h['value_a']:.1f} vs {h['value_b']:.1f} -> {h['winner']:.1f}")
         print()
     
-    print("  Controls: <- -> Switch | Space Play/Pause | Enter Select | q Quit")
+    print("  Controls: ↑↓ or ←→ Switch | Space Play/Pause | Enter Select | q Quit")
     print()
 
 
@@ -366,10 +370,10 @@ def bisect_tune(source_path: str, bpm: float, duration: float,
                 player.cleanup()
                 print("\nQuitting...")
                 return None
-            elif key == 'left':
+            elif key in ['left', 'up']:
                 current = 'A'
                 player.stop()
-            elif key == 'right':
+            elif key in ['right', 'down']:
                 current = 'B'
                 player.stop()
             elif key == ' ':
@@ -478,7 +482,7 @@ def algorithm_shootout(source_path: str, bpm: float, duration: float,
         status = "Playing..." if player.is_playing else "Paused"
         print(f"  Status: {status} ({current_algo})")
         print()
-        print("  Controls: <- -> Switch | Space Play/Pause | Enter Select | q Quit")
+        print("  Controls: ↑↓ or ←→ Switch | Space Play/Pause | Enter Select | q Quit")
         print()
         
         key = get_key()
@@ -486,10 +490,10 @@ def algorithm_shootout(source_path: str, bpm: float, duration: float,
         if key == 'q':
             player.cleanup()
             return None
-        elif key == 'left':
+        elif key in ['left', 'up']:
             current_idx = (current_idx - 1) % len(algorithms_to_compare)
             player.stop()
-        elif key == 'right':
+        elif key in ['right', 'down']:
             current_idx = (current_idx + 1) % len(algorithms_to_compare)
             player.stop()
         elif key == ' ':
