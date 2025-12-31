@@ -226,6 +226,7 @@ class ClickRemover(ABC):
             print(f"Loading audio: {input_path}")
 
         sample_rate, audio, original_dtype = load_audio(input_path)
+        self.set_params(beep_duration_ms=beep_duration_ms)
 
         if verbose:
             num_channels = 1 if audio.ndim == 1 else audio.shape[1]
