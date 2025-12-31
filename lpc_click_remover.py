@@ -154,13 +154,13 @@ def main():
     parser.add_argument('--duration', type=float, default=570,
                         help='Duration to process in seconds (default: 570 = 9:30)')
     parser.add_argument('--beep-duration', type=float, default=80,
-                        help='Beep duration in milliseconds (default: 80)')
+                        help='Beep duration in ms. Too short = incomplete removal. Too long = damages surrounding audio')
     parser.add_argument('--lpc-order', type=int, default=512,
-                        help='LPC order (default: 512)')
+                        help='LPC model order. Higher = captures more spectral detail but may overfit. Lower = smoother but may sound muffled')
     parser.add_argument('--pre-window', type=int, default=4000,
-                        help='Pre-window samples (default: 4000)')
+                        help='Context samples before beep. More = better prediction but slower. Too few = reconstruction sounds unnatural')
     parser.add_argument('--post-extension', type=int, default=2048,
-                        help='Post-extension samples (default: 2048)')
+                        help='Blend samples after beep. More = smoother transition. Too few = audible discontinuity at edges')
     parser.add_argument('--quiet', action='store_true',
                         help='Suppress progress output')
     

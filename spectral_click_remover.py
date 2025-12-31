@@ -178,15 +178,24 @@ Example:
     )
     parser.add_argument('input', help='Input WAV file')
     parser.add_argument('output', help='Output WAV file')
-    parser.add_argument('--bpm', type=float, default=145)
-    parser.add_argument('--duration', type=float, default=60)
-    parser.add_argument('--time-sig', type=int, default=3)
-    parser.add_argument('--downbeat-freq', type=float, required=True)
-    parser.add_argument('--upbeat-freq', type=float, required=True)
-    parser.add_argument('--beep-duration', type=float, default=80)
-    parser.add_argument('--bandwidth', type=float, default=100)
-    parser.add_argument('--attenuation', type=float, default=40)
-    parser.add_argument('--quiet', action='store_true')
+    parser.add_argument('--bpm', type=float, default=145,
+        help='Beats per minute')
+    parser.add_argument('--duration', type=float, default=60,
+        help='Duration to process in seconds')
+    parser.add_argument('--time-sig', type=int, default=3,
+        help='Time signature (beats per bar). Used for downbeat/upbeat distinction')
+    parser.add_argument('--downbeat-freq', type=float, required=True,
+        help='Downbeat beep frequency in Hz. Must match actual beep pitch for effective removal')
+    parser.add_argument('--upbeat-freq', type=float, required=True,
+        help='Upbeat beep frequency in Hz. Set same as downbeat if beep pitch is constant')
+    parser.add_argument('--beep-duration', type=float, default=80,
+        help='Beep duration in ms. Too short = incomplete removal. Too long = damages surrounding audio')
+    parser.add_argument('--bandwidth', type=float, default=100,
+        help='Frequency bandwidth to attenuate in Hz. Wider = removes more beep but may damage nearby music content')
+    parser.add_argument('--attenuation', type=float, default=40,
+        help='Attenuation amount in dB. Higher = more suppression. Too high may create unnatural holes in spectrum')
+    parser.add_argument('--quiet', action='store_true',
+        help='Suppress progress output')
     
     args = parser.parse_args()
     

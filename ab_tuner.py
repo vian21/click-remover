@@ -549,19 +549,28 @@ Examples:
     parser.add_argument('--list-params', type=str, metavar='ALGO', help='List tunable params for algorithm')
     
     # LPC params
-    parser.add_argument('--lpc-order', type=int, default=512)
-    parser.add_argument('--lpc-pre', type=int, default=4000)
-    parser.add_argument('--lpc-post', type=int, default=2048)
+    parser.add_argument('--lpc-order', type=int, default=512,
+        help='LPC model order. Higher = captures more spectral detail, but may overfit. Lower = smoother but may sound muffled')
+    parser.add_argument('--lpc-pre', type=int, default=4000,
+        help='Context samples before beep. More = better prediction but slower. Too few = reconstruction sounds unnatural')
+    parser.add_argument('--lpc-post', type=int, default=2048,
+        help='Blend samples after beep. More = smoother transition. Too few = audible discontinuity at edges')
     
     # Janssen params
-    parser.add_argument('--ar-order', type=int, default=128)
-    parser.add_argument('--iterations', type=int, default=5)
+    parser.add_argument('--ar-order', type=int, default=128,
+        help='AR model order. Higher = captures complex tonal content. Lower = faster, works for simpler signals')
+    parser.add_argument('--iterations', type=int, default=5,
+        help='Inpainting iterations. More = better convergence but diminishing returns. Too few = incomplete reconstruction')
     
     # Spectral params
-    parser.add_argument('--downbeat-freq', type=float, default=1547.0)
-    parser.add_argument('--upbeat-freq', type=float, default=1135.0)
-    parser.add_argument('--bandwidth', type=float, default=100.0)
-    parser.add_argument('--attenuation', type=float, default=40.0)
+    parser.add_argument('--downbeat-freq', type=float, default=1547.0,
+        help='Downbeat beep frequency in Hz. Must match the actual beep pitch for effective removal')
+    parser.add_argument('--upbeat-freq', type=float, default=1135.0,
+        help='Upbeat beep frequency in Hz. Set same as downbeat if beep pitch is constant')
+    parser.add_argument('--bandwidth', type=float, default=100.0,
+        help='Frequency bandwidth to attenuate in Hz. Wider = removes more beep but may damage nearby music content')
+    parser.add_argument('--attenuation', type=float, default=40.0,
+        help='Attenuation amount in dB. Higher = more suppression. Too high may create unnatural holes in spectrum')
     
     args = parser.parse_args()
     
