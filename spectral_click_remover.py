@@ -231,14 +231,14 @@ Example:
     parser.add_argument(
         "--downbeat-freq",
         type=float,
-        required=True,
-        help="Downbeat beep frequency in Hz (required). Must match actual beep pitch for effective removal",
+        default=defaults.downbeat_freq,
+        help=f"Downbeat beep frequency in Hz (default: {defaults.downbeat_freq}). Must match actual beep pitch for effective removal",
     )
     parser.add_argument(
         "--upbeat-freq",
         type=float,
-        required=True,
-        help="Upbeat beep frequency in Hz (required). Set same as downbeat if beep pitch is constant",
+        default=defaults.upbeat_freq,
+        help=f"Upbeat beep frequency in Hz (default: {defaults.upbeat_freq}). Set same as downbeat if beep pitch is constant",
     )
     parser.add_argument(
         "--beep-duration",
