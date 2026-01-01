@@ -14,6 +14,7 @@ Controls:
 
 import argparse
 import json
+import math
 import os
 import sys
 import threading
@@ -197,6 +198,7 @@ def clear_screen():
 def print_ui(
     current_sample: str,
     round_num: int,
+    total_rounds: int,
     param_name: str,
     value_a: float,
     value_b: float,
@@ -210,7 +212,7 @@ def print_ui(
     print(f"  A/B PARAMETER TUNER - {algorithm.upper()}")
     print("=" * 60)
     print()
-    print(f"  Round {round_num} | Tuning: {param_name}")
+    print(f"  Round {round_num}/{total_rounds} | Tuning: {param_name}")
     print()
     print("  ┌─────────────────────────────────────────────────────┐")
 
@@ -302,6 +304,8 @@ def generate_sample(
     samples_dir: str,
 ) -> str:
     remover = create_remover(algorithm, params)
+    remover.set_params(beep_duration_ms=beep_duration_ms)
+    print(f"    Params: {remover.get_params()}")
     processed = remover.process(audio, sample_rate, beat_positions, beep_duration_ms)
 
     all_params = {"beep_duration_ms": beep_duration_ms, **params}
@@ -354,16 +358,30 @@ def bisect_tune(
 
     low, high = param_range
     round_num = 0
+    total_rounds = math.ceil(math.log((high - low) / tolerance) / math.log(1.5))
 
     while high - low > tolerance:
         round_num += 1
 
-        # Ternary search: divide into thirds
         third = (high - low) / 3
         value_a = low + third
         value_b = high - third
 
-        print(f"\nRound {round_num}: Generating samples...")
+        int_params = {
+            "lpc_order",
+            "pre_window",
+            "post_extension",
+            "ar_order",
+            "outer_iterations",
+            "n_fft",
+            "hop_length",
+            "fade_bins",
+        }
+        if param_name in int_params:
+            value_a = int(round(value_a))
+            value_b = int(round(value_b))
+
+        print(f"\nRound {round_num}/{total_rounds}: Generating samples...")
         print(f"  Range: [{low:.1f}, {high:.1f}]")
         print(f"  A: {param_name}={value_a:.1f}")
         print(f"  B: {param_name}={value_b:.1f}")
@@ -419,6 +437,7 @@ def bisect_tune(
             print_ui(
                 current,
                 round_num,
+                total_rounds,
                 param_name,
                 value_a,
                 value_b,
