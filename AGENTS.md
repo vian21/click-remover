@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Audio click/metronome removal tools. Three algorithms (LPC, Janssen, Spectral) implemented as `ClickRemover` subclasses with a shared abstract base class and an A/B parameter tuner.
+Audio click/metronome removal tools. Three algorithms (LPC, Janssen, Spectral) implemented as `ClickRemover` subclasses with a shared abstract base class, plus an A/B parameter tuner and automated parameter optimizer.
 
 ## Build/Run Commands
 
@@ -15,18 +15,24 @@ python lpc_click_remover.py input.wav output.wav --bpm 145
 python janssen_click_remover.py input.wav output.wav --bpm 145
 python spectral_click_remover.py input.wav output.wav --bpm 145 --downbeat-freq 1540 --upbeat-freq 1140
 
-# A/B parameter tuner
+# With manual offset (if auto-detection fails)
+python lpc_click_remover.py input.wav output.wav --bpm 145 --click-offset 47.1
+
+# A/B parameter tuner (interactive)
 python ab_tuner.py input.wav --bpm 145 --algo lpc --param beep_duration_ms --range 50 200
 python ab_tuner.py input.wav --bpm 145 --shootout  # Compare all algorithms
-
-# List tunable parameters
 python ab_tuner.py --list-params lpc
+
+# Automated parameter optimizer (uses blind quality metrics)
+python param_optimizer.py input.wav --bpm 145 --algo lpc
+python param_optimizer.py input.wav --bpm 145 --compare-all
 ```
 
 ## No Tests
 
 This project has no test suite. Verify changes by:
-1. Running the CLI scripts with `--help` to check argument parsing
+
+1. Running CLI scripts with `--help` to check argument parsing
 2. Processing a sample audio file and listening to output
 3. Using `ab_tuner.py --shootout` to compare algorithm outputs
 
@@ -38,6 +44,11 @@ lpc_click_remover.py      # LPCClickRemover - Linear Prediction Coefficient meth
 janssen_click_remover.py  # JanssenClickRemover - Time-frequency inpainting
 spectral_click_remover.py # SpectralClickRemover - Frequency-targeted spectral subtraction
 ab_tuner.py               # Interactive A/B parameter tuner with ternary search
+param_optimizer.py        # Automated optimizer using differential evolution
+eval_metrics.py           # Quality metrics (SNR, SI-SDR, LSD, blind metrics)
+evaluator.py              # Evaluation harness for comparing algorithms
+logs/                     # Session JSON files (gitignored except .gitkeep)
+samples/                  # Generated audio samples (gitignored except .gitkeep, NAMING.txt)
 ```
 
 ## Code Style
@@ -101,23 +112,22 @@ Every algorithm must implement:
 class MyClickRemover(ClickRemover):
     def __init__(self, param1: int = default1, ...):
         self.params = MyParams(param1=param1, ...)
-    
+
     def process_channel(self, channel, sample_rate, beat_positions, beep_duration_ms) -> np.ndarray:
-        # Core algorithm implementation
-        pass
-    
+        pass  # Core algorithm implementation
+
     def get_params(self) -> MyParams:
         return self.params
-    
+
     def set_params(self, **kwargs):
         for key, value in kwargs.items():
             if hasattr(self.params, key):
                 setattr(self.params, key, value)
-    
+
     @classmethod
     def tunable_params(cls) -> Dict[str, Tuple[float, float, float]]:
         return {'param1': (min, max, default), ...}
-    
+
     @classmethod
     def name(cls) -> str:
         return "myalgo"
@@ -125,21 +135,21 @@ class MyClickRemover(ClickRemover):
 
 ### CLI Argument Pattern
 
-Use f-strings referencing dataclass defaults to keep values in sync:
+Use `add_common_cli_args()` from `click_remover.py` for standard args, then add algorithm-specific args:
 
 ```python
 def main():
     defaults = LPCParams()
     parser = argparse.ArgumentParser(...)
+    add_common_cli_args(parser)  # Adds input, output, --bpm, --duration, --start, --click-offset, --beep-duration, --quiet
     parser.add_argument('--lpc-order', type=int, default=defaults.lpc_order,
-        help=f'LPC model order (default: {defaults.lpc_order}). Description of effect.')
+        help=f'LPC model order (default: {defaults.lpc_order})')
 ```
 
 ### Error Handling
 
 - Return original audio on processing errors (fail gracefully)
 - Use bare `except Exception:` only for numerical edge cases
-- Don't suppress errors silently in user-facing code
 
 ```python
 try:
@@ -156,19 +166,19 @@ except Exception:
 
 ### Integer vs Float Parameters
 
-In `ab_tuner.py`, integer params are explicitly cast:
+Integer params are explicitly cast in tuners/optimizers:
 
 ```python
-int_params = {'lpc_order', 'pre_window', 'post_extension', 'ar_order',
+INT_PARAMS = {'lpc_order', 'pre_window', 'post_extension', 'ar_order',
               'outer_iterations', 'n_fft', 'hop_length', 'fade_bins'}
-if param_name in int_params:
+if param_name in INT_PARAMS:
     value = int(round(value))
 ```
 
 ## Adding a New Algorithm
 
 1. Create `myalgo_click_remover.py` following the pattern above
-2. Add to `ALGORITHMS` dict in `ab_tuner.py`:
+2. Add to `ALGORITHMS` dict in `ab_tuner.py` and `param_optimizer.py`:
    ```python
    from myalgo_click_remover import MyAlgoClickRemover
    ALGORITHMS = {..., 'myalgo': MyAlgoClickRemover}
@@ -180,3 +190,9 @@ if param_name in int_params:
 - **beep_duration_ms**: Passed to `process()` separately, not constructor. Call `set_params(beep_duration_ms=...)` to update params object for display.
 - **Param key mismatch**: CLI args use dashes (`--lpc-order`), Python uses underscores (`lpc_order`). Argparse handles conversion.
 - **tunable_params keys**: Must match constructor param names exactly for ab_tuner filtering to work.
+- **click_offset**: Defaults to 0 if not provided. Auto-detection via `detect_click_offset()` is opt-in only.
+
+## Output Directories
+
+- `logs/`: Session JSON files from ab_tuner and param_optimizer (auto-created, gitignored)
+- `samples/`: Generated audio samples from ab_tuner (auto-created, gitignored except NAMING.txt)

@@ -46,14 +46,14 @@ python spectral_click_remover.py input.wav output.wav --bpm 145 \
 
 All scripts share these arguments:
 
-| Argument | Description |
-| -------- | ----------- |
-| `--bpm` | Beats per minute (default: 145) |
-| `--duration` | Duration to process in seconds (default: 60) |
-| `--start` | Start position in seconds (default: 0) |
-| `--click-offset` | Manual click offset in ms. Defaults to 0 if not provided |
-| `--beep-duration` | Beep duration in ms (default: 80) |
-| `--quiet` | Suppress progress output |
+| Argument          | Description                                              |
+| ----------------- | -------------------------------------------------------- |
+| `--bpm`           | Beats per minute (default: 145)                          |
+| `--duration`      | Duration to process in seconds (default: 60)             |
+| `--start`         | Start position in seconds (default: 0)                   |
+| `--click-offset`  | Manual click offset in ms. Defaults to 0 if not provided |
+| `--beep-duration` | Beep duration in ms (default: 80)                        |
+| `--quiet`         | Suppress progress output                                 |
 
 ### A/B Parameter Tuner
 
