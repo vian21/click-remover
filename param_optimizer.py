@@ -30,7 +30,7 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 from scipy.optimize import differential_evolution
 
-from click_remover import load_audio, get_beat_positions
+from click_remover import load_audio, detect_click_offset
 from eval_metrics import (
     evaluate_blind,
     compute_blind_score,
@@ -98,6 +98,7 @@ class ObjectiveFunction:
         param_names: list,
         integrality: list,
         fixed_params: Optional[Dict[str, Any]] = None,
+        offset_samples: int = 0,
     ):
         self.audio = audio
         self.sample_rate = sample_rate
@@ -108,6 +109,7 @@ class ObjectiveFunction:
         self.param_names = param_names
         self.integrality = integrality
         self.fixed_params = fixed_params or {}
+        self.offset_samples = offset_samples
 
     def __call__(self, x: np.ndarray) -> float:
         """Evaluate parameters and return negative score (for minimization)."""
@@ -126,6 +128,7 @@ class ObjectiveFunction:
             self.duration,
             self.beep_duration_ms,
             params,
+            offset_samples=self.offset_samples,
         )
 
         return -score
@@ -139,6 +142,7 @@ def evaluate_params_blind(
     duration: float,
     beep_duration_ms: float,
     params: Dict[str, Any],
+    offset_samples: int = 0,
 ) -> Tuple[float, Dict[str, float]]:
     """
     Evaluate algorithm with given params using blind metrics.
@@ -159,7 +163,11 @@ def evaluate_params_blind(
 
     remover = cls(**constructor_params)
 
-    beat_positions = get_beat_positions(sample_rate, bpm, duration)
+    # Build beat grid with offset: offset_samples + n * beat_period
+    beat_period_samples = int((60.0 / bpm) * sample_rate)
+    segment_length = len(audio) if audio.ndim == 1 else audio.shape[0]
+    beat_positions = offset_samples + np.arange(0, segment_length, beat_period_samples)
+    beat_positions = beat_positions[beat_positions < segment_length]
 
     if audio.ndim == 1:
         processed = remover.process_channel(
@@ -198,6 +206,7 @@ def optimize_differential_evolution(
     max_evaluations: int = 100,
     workers: int = 1,
     verbose: bool = True,
+    offset_samples: int = 0,
 ) -> OptimizationResult:
     """
     Optimize algorithm parameters using differential evolution.
@@ -236,6 +245,7 @@ def optimize_differential_evolution(
         param_names=param_names,
         integrality=integrality,
         fixed_params=fixed_params,
+        offset_samples=offset_samples,
     )
 
     popsize = max(10, 15 - len(param_names))
@@ -267,7 +277,14 @@ def optimize_differential_evolution(
             best_params[name] = int(round(result.x[i]))
 
     final_score, final_metrics = evaluate_params_blind(
-        audio, sample_rate, algorithm, bpm, duration, beep_duration_ms, best_params
+        audio,
+        sample_rate,
+        algorithm,
+        bpm,
+        duration,
+        beep_duration_ms,
+        best_params,
+        offset_samples=offset_samples,
     )
 
     elapsed = time.time() - start_time
@@ -287,11 +304,11 @@ def optimize_differential_evolution(
 
 def print_result(result: OptimizationResult):
     """Pretty-print optimization result."""
-    print(f"\n{'=' * 60}")
+    print("\n" + "=" * 60)
     print(f"  RESULT: {result.algorithm.upper()}")
-    print(f"{'=' * 60}")
+    print("=" * 60)
 
-    print(f"\n📊 Best Parameters:")
+    print("\n📊 Best Parameters:")
     for key, value in result.best_params.items():
         if isinstance(value, float) and not key.endswith("_freq"):
             print(f"  {key}: {value:.2f}")
@@ -381,21 +398,61 @@ Examples:
     parser.add_argument(
         "--time-sig", type=int, default=4, help="Time signature (beats per measure)"
     )
+    parser.add_argument(
+        "--start",
+        type=float,
+        default=0.0,
+        help="Start position in seconds for analysis window (default: 0)",
+    )
+    parser.add_argument(
+        "--click-offset",
+        type=float,
+        default=None,
+        help="Manual click offset in ms (default: auto-detect)",
+    )
 
     args = parser.parse_args()
 
     print(f"Loading audio: {args.input}")
     sample_rate, audio, _ = load_audio(args.input)
 
-    max_samples = int(args.duration * sample_rate)
+    start_samples = int(args.start * sample_rate)
+    end_samples = start_samples + int(args.duration * sample_rate)
     if audio.ndim == 1:
-        audio = audio[:max_samples]
+        audio = audio[start_samples:end_samples]
     else:
-        audio = audio[:max_samples, :]
+        audio = audio[start_samples:end_samples, :]
 
     print(f"Sample rate: {sample_rate} Hz")
+    print(f"Start: {args.start:.1f}s")
     print(f"Duration: {args.duration:.1f}s")
     print(f"BPM: {args.bpm}")
+
+    beat_period_ms = (60.0 / args.bpm) * 1000.0
+    if args.click_offset is not None:
+        offset_ms = args.click_offset % beat_period_ms
+        print(
+            f"Click offset: {offset_ms:.1f} ms (manual, period {beat_period_ms:.1f} ms)"
+        )
+    else:
+        max_offset_detection_seconds = 10.0
+        offset_detection_samples = min(
+            len(audio) if audio.ndim == 1 else audio.shape[0],
+            int(max_offset_detection_seconds * sample_rate),
+        )
+        offset_audio = (
+            audio[:offset_detection_samples]
+            if audio.ndim == 1
+            else audio[:offset_detection_samples, :]
+        )
+        offset_ms, beat_period_ms = detect_click_offset(
+            offset_audio, sample_rate, args.bpm
+        )
+        print(
+            f"Click offset: {offset_ms:.1f} ms (auto-detected, period {beat_period_ms:.1f} ms)"
+        )
+
+    offset_samples = int((offset_ms / 1000.0) * sample_rate)
 
     spectral_params = {
         "downbeat_freq": args.downbeat_freq,
@@ -406,9 +463,9 @@ Examples:
     results = []
 
     if args.compare_all:
-        print(f"\n{'#' * 60}")
-        print(f"#  COMPARING ALL ALGORITHMS")
-        print(f"{'#' * 60}")
+        print("\n" + "#" * 60)
+        print("#  COMPARING ALL ALGORITHMS")
+        print("#" * 60)
 
         for algo in ALGORITHMS.keys():
             fixed = spectral_params if algo == "spectral" else None
@@ -424,6 +481,7 @@ Examples:
                 max_evaluations=args.max_eval,
                 workers=args.workers,
                 verbose=True,
+                offset_samples=offset_samples,
             )
             results.append(result)
             print_result(result)
@@ -459,6 +517,7 @@ Examples:
             max_evaluations=args.max_eval,
             workers=args.workers,
             verbose=True,
+            offset_samples=offset_samples,
         )
         results.append(result)
         print_result(result)
@@ -469,8 +528,11 @@ Examples:
             "input_file": args.input,
             "settings": {
                 "bpm": args.bpm,
+                "start": args.start,
                 "duration": args.duration,
                 "beep_duration_ms": args.beep_duration,
+                "click_offset_ms": offset_ms,
+                "beat_period_ms": beat_period_ms,
             },
             "results": [
                 {

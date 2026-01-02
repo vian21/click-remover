@@ -7,10 +7,11 @@ Provides common audio I/O, beat position calculation, and processing interface.
 """
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Tuple, List, Dict, Any, Optional
 import numpy as np
 import scipy.io.wavfile as wav
+from scipy.signal import correlation_lags
 
 
 @dataclass
@@ -98,6 +99,164 @@ def get_beat_times(
         beat_in_measure = (beat_in_measure + 1) % time_signature
 
     return times, is_downbeat
+
+
+def detect_click_offset(
+    audio: np.ndarray,
+    sample_rate: int,
+    bpm: float,
+    hop_length: int = 256,
+    highpass_freq: Optional[float] = 1000.0,
+) -> Tuple[float, float]:
+    """
+    Auto-detect click/metronome offset using cross-correlation.
+
+    Uses onset strength envelope (spectral flux) correlated against a
+    synthetic pulse train at the known BPM. Returns offset wrapped to
+    [0, beat_period_ms) representing the phase within one beat.
+
+    Args:
+        audio: Audio array (1D mono or 2D stereo, will use first channel)
+        sample_rate: Sample rate in Hz
+        bpm: Known beats per minute
+        hop_length: STFT hop length (default 256, ~11ms at 22kHz)
+        highpass_freq: Optional highpass cutoff to isolate beeps from bass/drums
+
+    Returns:
+        (offset_ms, beat_period_ms) - offset in [0, beat_period_ms)
+    """
+    from scipy.signal import butter, sosfilt
+    from scipy.fft import rfft, irfft
+
+    # Use first channel if stereo
+    if audio.ndim > 1:
+        audio = audio[:, 0]
+
+    # Optional highpass filter to isolate beeps from drums/bass
+    if highpass_freq is not None and highpass_freq > 0:
+        nyquist = sample_rate / 2
+        if highpass_freq < nyquist:
+            sos = butter(4, highpass_freq / nyquist, btype="high", output="sos")
+            audio = sosfilt(sos, audio)
+
+    # Compute onset strength envelope via spectral flux
+    onset_env = _compute_onset_envelope(audio, sample_rate, hop_length)
+
+    # Generate synthetic pulse train at known BPM
+    env_sample_rate = sample_rate / hop_length
+    beat_period_frames = env_sample_rate * (60.0 / bpm)
+    reference = _generate_pulse_train(len(onset_env), beat_period_frames)
+
+    # Zero-mean both signals (critical for proper correlation)
+    onset_env = onset_env - np.mean(onset_env)
+    reference = reference - np.mean(reference)
+
+    # FFT cross-correlation
+    n = len(onset_env) + len(reference) - 1
+    n_fft = 1 << (n - 1).bit_length()  # Next power of 2
+
+    fft_onset = rfft(onset_env, n_fft)
+    fft_ref = rfft(reference, n_fft)
+    correlation = irfft(fft_onset * np.conj(fft_ref), n_fft)[:n]
+
+    # Find peak with parabolic interpolation for sub-frame precision
+    lags = correlation_lags(len(onset_env), len(reference), mode="full")
+    peak_idx = np.argmax(correlation)
+    refined_lag = _parabolic_interpolation(correlation, peak_idx)
+
+    # Convert lag to offset in milliseconds
+    lag_frames = lags[int(peak_idx)] + (refined_lag - peak_idx)
+    offset_seconds = lag_frames / env_sample_rate
+
+    # Beat period in ms
+    beat_period_ms = (60.0 / bpm) * 1000.0
+
+    # Wrap offset to [0, beat_period_ms) - phase within one beat
+    offset_ms = (offset_seconds * 1000.0) % beat_period_ms
+
+    return offset_ms, beat_period_ms
+
+
+def _compute_onset_envelope(
+    audio: np.ndarray, sample_rate: int, hop_length: int
+) -> np.ndarray:
+    """
+    Compute onset strength envelope using spectral flux.
+
+    Spectral flux measures positive energy increase across frequency bins,
+    making it robust against steady-state signals like drones or sustained notes.
+    """
+    from scipy.signal import stft
+
+    n_fft = 2048
+
+    # Compute STFT magnitude
+    _, _, Zxx = stft(
+        audio,
+        fs=sample_rate,
+        nperseg=n_fft,
+        noverlap=n_fft - hop_length,
+        window="hann",
+    )
+    magnitude = np.abs(Zxx)
+
+    # Spectral flux: half-wave rectified difference
+    flux = np.maximum(0, np.diff(magnitude, axis=1))
+    onset_env = np.sum(flux, axis=0)
+
+    # Apply median filtering for smoothing
+    from scipy.ndimage import median_filter
+
+    onset_env = median_filter(onset_env, size=3)
+
+    return onset_env
+
+
+def _generate_pulse_train(length: int, period_frames: float) -> np.ndarray:
+    """
+    Generate synthetic pulse train with Gaussian-shaped impulses.
+
+    Using Gaussian impulses (rather than Dirac deltas) provides tolerance
+    for slight timing jitter in the onset envelope.
+    """
+    pulse = np.zeros(length)
+    beat_indices = np.arange(0, length, period_frames)
+    beat_indices = np.round(beat_indices).astype(int)
+    beat_indices = beat_indices[beat_indices < length]
+
+    # Place Gaussian impulses at beat positions
+    sigma = max(1.0, period_frames / 20.0)  # Width relative to beat period
+    for idx in beat_indices:
+        # Add Gaussian centered at this beat
+        start = max(0, int(idx - 3 * sigma))
+        end = min(length, int(idx + 3 * sigma) + 1)
+        x = np.arange(start, end)
+        pulse[start:end] += np.exp(-0.5 * ((x - idx) / sigma) ** 2)
+
+    return pulse
+
+
+def _parabolic_interpolation(correlation: np.ndarray, peak_idx: int) -> float:
+    """
+    Refine peak location using parabolic interpolation for sub-frame precision.
+
+    Fits a parabola to the peak and its neighbors, returns the continuous
+    maximum location.
+    """
+    if peak_idx <= 0 or peak_idx >= len(correlation) - 1:
+        return float(peak_idx)
+
+    y0 = correlation[peak_idx - 1]
+    y1 = correlation[peak_idx]
+    y2 = correlation[peak_idx + 1]
+
+    # Denominator check to avoid division by zero
+    denom = y0 - 2 * y1 + y2
+    if abs(denom) < 1e-10:
+        return float(peak_idx)
+
+    delta = 0.5 * (y0 - y2) / denom
+    return peak_idx + delta
 
 
 class ClickRemover(ABC):
