@@ -7,8 +7,10 @@ Provides common audio I/O, beat position calculation, and processing interface.
 """
 
 from abc import ABC, abstractmethod
+import argparse
 from dataclasses import dataclass
 from typing import Tuple, List, Dict, Any, Optional
+
 import numpy as np
 import scipy.io.wavfile as wav
 from scipy.signal import correlation_lags
@@ -69,12 +71,26 @@ def save_audio(
 
 
 def get_beat_positions(
-    sample_rate: int, bpm: float, duration_seconds: float
+    sample_rate: int,
+    bpm: float,
+    duration_seconds: float,
+    offset_samples: int = 0,
 ) -> np.ndarray:
-    """Calculate beat positions in samples."""
+    """
+    Calculate beat positions in samples with optional offset.
+
+    Args:
+        sample_rate: Sample rate in Hz
+        bpm: Beats per minute
+        duration_seconds: Duration of audio segment to process
+        offset_samples: Offset in samples from start of audio to first beat
+
+    Returns:
+        Array of beat positions in samples
+    """
     beat_period_samples = int((60.0 / bpm) * sample_rate)
     total_samples = int(duration_seconds * sample_rate)
-    return np.arange(0, total_samples, beat_period_samples)
+    return offset_samples + np.arange(0, total_samples, beat_period_samples)
 
 
 def get_beat_times(
@@ -259,6 +275,92 @@ def _parabolic_interpolation(correlation: np.ndarray, peak_idx: int) -> float:
     return peak_idx + delta
 
 
+def add_common_cli_args(parser: argparse.ArgumentParser) -> None:
+    """Add standard CLI arguments shared across all click remover scripts."""
+    parser.add_argument("input", help="Input WAV file")
+    parser.add_argument("output", help="Output WAV file")
+    parser.add_argument(
+        "--bpm", type=float, default=145, help="Beats per minute (default: 145)"
+    )
+    parser.add_argument(
+        "--duration",
+        type=float,
+        default=60,
+        help="Duration to process in seconds (default: 60)",
+    )
+    parser.add_argument(
+        "--start",
+        type=float,
+        default=0.0,
+        help="Start position in seconds for analysis and processing (default: 0)",
+    )
+    parser.add_argument(
+        "--click-offset",
+        type=float,
+        default=None,
+        help="Manual click offset in ms. Defaults to 0 (beat 0 at sample 0) if not provided",
+    )
+    parser.add_argument(
+        "--beep-duration",
+        type=float,
+        default=80,
+        help="Beep duration in ms (default: 80). Too short = incomplete removal. Too long = damages surrounding audio",
+    )
+    parser.add_argument("--quiet", action="store_true", help="Suppress progress output")
+
+
+@dataclass
+class ProcessingConfig:
+    """Configuration for audio processing with offset detection."""
+
+    bpm: float
+    duration_seconds: float
+    start_seconds: float = 0.0
+    click_offset_ms: Optional[float] = None
+    beep_duration_ms: float = 80.0
+    highpass_freq: float = 1000.0
+
+
+def compute_beat_grid(
+    audio: np.ndarray,
+    sample_rate: int,
+    config: ProcessingConfig,
+    verbose: bool = False,
+) -> Tuple[np.ndarray, int, float, str]:
+    """
+    Compute beat grid with optional manual offset.
+
+    Auto-detection is NOT performed by default. Offset defaults to 0
+    unless explicitly provided via config.click_offset_ms.
+    """
+    start_sample = int(config.start_seconds * sample_rate)
+    segment_length = int(config.duration_seconds * sample_rate)
+    beat_period_samples = int((60.0 / config.bpm) * sample_rate)
+    beat_period_ms = (60.0 / config.bpm) * 1000.0
+
+    if config.click_offset_ms is not None:
+        offset_ms = config.click_offset_ms
+        offset_source = "manual"
+    else:
+        offset_ms = 0.0
+        offset_source = "default"
+
+    offset_samples = int((offset_ms / 1000.0) * sample_rate)
+    beat_positions = offset_samples + np.arange(0, segment_length, beat_period_samples)
+
+    if verbose:
+        if config.click_offset_ms is not None:
+            print(
+                f"  Click offset: {offset_ms:.1f} ms ({offset_source}, period {beat_period_ms:.1f} ms)"
+            )
+        if config.start_seconds > 0:
+            print(
+                f"  Start position: {config.start_seconds:.2f}s (sample {start_sample})"
+            )
+
+    return beat_positions, start_sample, offset_ms, offset_source
+
+
 class ClickRemover(ABC):
     """
     Abstract base class for click removal algorithms.
@@ -368,10 +470,12 @@ class ClickRemover(ABC):
         bpm: float,
         duration_seconds: float,
         beep_duration_ms: float = 80.0,
+        start_seconds: float = 0.0,
+        click_offset_ms: Optional[float] = None,
         verbose: bool = True,
     ):
         """
-        Process an audio file end-to-end.
+        Process an audio file end-to-end with offset detection.
 
         Args:
             input_path: Input WAV file
@@ -379,6 +483,8 @@ class ClickRemover(ABC):
             bpm: Beats per minute
             duration_seconds: Duration to process
             beep_duration_ms: Beep duration in milliseconds
+            start_seconds: Start position in seconds
+            click_offset_ms: Manual offset override (None = auto-detect)
             verbose: Print progress
         """
         if verbose:
@@ -396,19 +502,42 @@ class ClickRemover(ABC):
             print(f"  Algorithm: {self.name()}")
             print(f"  Params: {self.get_params()}")
 
-        beat_positions = get_beat_positions(sample_rate, bpm, duration_seconds)
+        config = ProcessingConfig(
+            bpm=bpm,
+            duration_seconds=duration_seconds,
+            start_seconds=start_seconds,
+            click_offset_ms=click_offset_ms,
+            beep_duration_ms=beep_duration_ms,
+        )
+
+        beat_positions, start_sample, _, _ = compute_beat_grid(
+            audio, sample_rate, config, verbose
+        )
 
         if verbose:
             print(f"  Beats to process: {len(beat_positions)}")
 
-        audio_out = self.process(
-            audio, sample_rate, beat_positions, beep_duration_ms, verbose
+        end_sample = start_sample + int(duration_seconds * sample_rate)
+        audio_segment = (
+            audio[start_sample:end_sample]
+            if audio.ndim == 1
+            else audio[start_sample:end_sample, :]
         )
+
+        audio_out = self.process(
+            audio_segment, sample_rate, beat_positions, beep_duration_ms, verbose
+        )
+
+        result = audio.copy()
+        if audio.ndim == 1:
+            result[start_sample : start_sample + len(audio_out)] = audio_out
+        else:
+            result[start_sample : start_sample + len(audio_out), :] = audio_out
 
         if verbose:
             print(f"Saving output: {output_path}")
 
-        save_audio(output_path, sample_rate, audio_out, original_dtype)
+        save_audio(output_path, sample_rate, result, original_dtype)
 
         if verbose:
             print("Done!")

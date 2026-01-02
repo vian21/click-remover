@@ -1,3 +1,10 @@
 __pycache__
 *.wav
-samples/
+
+# Ignore contents of logs/ and samples/ but keep directories
+logs/*
+!logs/.gitkeep
+
+samples/*
+!samples/.gitkeep
+!samples/NAMING.txt

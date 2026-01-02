@@ -1,0 +1,21 @@
+
+# Sample Naming Convention
+# ========================
+# 
+# Format: {source}_{algorithm}_{param1}-{value1}_{param2}-{value2}_{timestamp}.wav
+#
+# Examples:
+#   ian_lpc_beep-80_order-256_20251230-143022.wav
+#   ian_janssen_beep-100_iter-5_ar-128_20251230-143055.wav
+#
+# Parameters:
+#   - beep: beep_duration_ms
+#   - order: lpc_order (LPC algorithm)
+#   - ar: ar_order (Janssen algorithm)
+#   - iter: outer_iterations (Janssen algorithm)
+#   - nfft: n_fft (Janssen algorithm)
+#   - hop: hop_length (Janssen algorithm)
+#   - pre: pre_window (LPC algorithm)
+#   - post: post_extension (LPC algorithm)
+#
+# The timestamp ensures uniqueness and allows chronological sorting.

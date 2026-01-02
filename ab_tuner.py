@@ -325,6 +325,7 @@ def bisect_tune(
     param_range: Tuple[float, float],
     fixed_params: Dict[str, Any],
     samples_dir: str,
+    logs_dir: str,
     tolerance: float = 5.0,
 ) -> Optional[float]:
     if not HAS_SOUNDDEVICE:
@@ -485,7 +486,7 @@ def bisect_tune(
     }
 
     session_path = os.path.join(
-        samples_dir, f"session_{datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
+        logs_dir, f"session_{datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
     )
     session.save(session_path)
 
@@ -645,6 +646,7 @@ Examples:
     parser.add_argument("--beep", type=float, default=80)
     parser.add_argument("--shootout", action="store_true")
     parser.add_argument("--samples-dir", type=str, default="samples")
+    parser.add_argument("--logs-dir", type=str, default="logs")
     parser.add_argument(
         "--list-params",
         type=str,
@@ -734,6 +736,7 @@ Examples:
         sys.exit(1)
 
     os.makedirs(args.samples_dir, exist_ok=True)
+    os.makedirs(args.logs_dir, exist_ok=True)
 
     lpc_params = {
         "lpc_order": args.lpc_order,
@@ -792,6 +795,7 @@ Examples:
             tuple(args.range),
             fixed_params,
             args.samples_dir,
+            args.logs_dir,
             args.tolerance,
         )
 

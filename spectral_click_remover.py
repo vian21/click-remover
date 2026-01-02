@@ -17,6 +17,7 @@ from click_remover import (
     ClickRemover,
     ClickRemoverParams,
     get_beat_times,
+    add_common_cli_args,
 )
 
 
@@ -206,22 +207,13 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Example:
-    python remove_metronome_spectral.py input.wav output.wav \\
+    python spectral_click_remover.py input.wav output.wav \\
         --bpm 145 --time-sig 3 \\
         --downbeat-freq 1540 --upbeat-freq 1140
         """,
     )
-    parser.add_argument("input", help="Input WAV file")
-    parser.add_argument("output", help="Output WAV file")
-    parser.add_argument(
-        "--bpm", type=float, default=145, help="Beats per minute (default: 145)"
-    )
-    parser.add_argument(
-        "--duration",
-        type=float,
-        default=60,
-        help="Duration to process in seconds (default: 60)",
-    )
+    add_common_cli_args(parser)
+
     parser.add_argument(
         "--time-sig",
         type=int,
@@ -241,12 +233,6 @@ Example:
         help=f"Upbeat beep frequency in Hz (default: {defaults.upbeat_freq}). Set same as downbeat if beep pitch is constant",
     )
     parser.add_argument(
-        "--beep-duration",
-        type=float,
-        default=80,
-        help="Beep duration in ms (default: 80). Too short = incomplete removal. Too long = damages surrounding audio",
-    )
-    parser.add_argument(
         "--bandwidth",
         type=float,
         default=defaults.freq_bandwidth,
@@ -258,7 +244,6 @@ Example:
         default=defaults.attenuation_db,
         help=f"Attenuation amount in dB (default: {defaults.attenuation_db}). Higher = more suppression. Too high may create unnatural holes in spectrum",
     )
-    parser.add_argument("--quiet", action="store_true", help="Suppress progress output")
 
     args = parser.parse_args()
 
@@ -276,6 +261,8 @@ Example:
         args.bpm,
         args.duration,
         args.beep_duration,
+        start_seconds=args.start,
+        click_offset_ms=args.click_offset,
         verbose=not args.quiet,
     )
 

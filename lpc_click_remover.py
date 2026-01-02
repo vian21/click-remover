@@ -16,6 +16,7 @@ from scipy.signal import lfilter
 from click_remover import (
     ClickRemover,
     ClickRemoverParams,
+    add_common_cli_args,
 )
 
 
@@ -159,23 +160,8 @@ def main():
     parser = argparse.ArgumentParser(
         description="Remove metronome beeps from audio using LPC method"
     )
-    parser.add_argument("input", help="Input WAV file")
-    parser.add_argument("output", help="Output WAV file")
-    parser.add_argument(
-        "--bpm", type=float, default=145, help="Beats per minute (default: 145)"
-    )
-    parser.add_argument(
-        "--duration",
-        type=float,
-        default=570,
-        help="Duration to process in seconds (default: 570 = 9:30)",
-    )
-    parser.add_argument(
-        "--beep-duration",
-        type=float,
-        default=80,
-        help="Beep duration in ms (default: 80). Too short = incomplete removal. Too long = damages surrounding audio",
-    )
+    add_common_cli_args(parser)
+
     parser.add_argument(
         "--lpc-order",
         type=int,
@@ -194,7 +180,6 @@ def main():
         default=defaults.post_extension,
         help=f"Blend samples after beep (default: {defaults.post_extension}). More = smoother transition. Too few = audible discontinuity at edges",
     )
-    parser.add_argument("--quiet", action="store_true", help="Suppress progress output")
 
     args = parser.parse_args()
 
@@ -210,6 +195,8 @@ def main():
         args.bpm,
         args.duration,
         args.beep_duration,
+        start_seconds=args.start,
+        click_offset_ms=args.click_offset,
         verbose=not args.quiet,
     )
 

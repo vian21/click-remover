@@ -18,6 +18,7 @@ from click_remover import (
     ClickRemover,
     ClickRemoverParams,
     get_beat_times,
+    add_common_cli_args,
 )
 
 
@@ -370,22 +371,13 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Example:
-    python remove_metronome_janssen_tf.py input.wav output.wav \\
+    python janssen_click_remover.py input.wav output.wav \\
         --bpm 145 --time-sig 3 \\
         --downbeat-freq 1540 --upbeat-freq 1140
         """,
     )
-    parser.add_argument("input", help="Input WAV file")
-    parser.add_argument("output", help="Output WAV file")
-    parser.add_argument(
-        "--bpm", type=float, default=145, help="Beats per minute (default: 145)"
-    )
-    parser.add_argument(
-        "--duration",
-        type=float,
-        default=60,
-        help="Duration to process in seconds (default: 60)",
-    )
+    add_common_cli_args(parser)
+
     parser.add_argument(
         "--time-sig",
         type=int,
@@ -403,12 +395,6 @@ Example:
         type=float,
         default=defaults.upbeat_freq,
         help=f"Upbeat beep frequency in Hz (default: {defaults.upbeat_freq} = disabled). Set same as downbeat if beep pitch is constant",
-    )
-    parser.add_argument(
-        "--beep-duration",
-        type=float,
-        default=80,
-        help="Beep duration in ms (default: 80). Too short = incomplete removal. Too long = damages surrounding audio",
     )
     parser.add_argument(
         "--bandwidth",
@@ -434,7 +420,6 @@ Example:
         default=defaults.outer_iterations,
         help=f"Inpainting iterations (default: {defaults.outer_iterations}). More = better convergence but diminishing returns. Too few = incomplete reconstruction",
     )
-    parser.add_argument("--quiet", action="store_true", help="Suppress progress output")
 
     args = parser.parse_args()
 
@@ -454,6 +439,8 @@ Example:
         args.bpm,
         args.duration,
         args.beep_duration,
+        start_seconds=args.start,
+        click_offset_ms=args.click_offset,
         verbose=not args.quiet,
     )
 

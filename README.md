@@ -28,6 +28,12 @@ Each algorithm can be run directly:
 # LPC (recommended starting point)
 python lpc_click_remover.py input.wav output.wav --bpm 145
 
+# With manual offset (if auto-detection fails)
+python lpc_click_remover.py input.wav output.wav --bpm 145 --click-offset 47.1
+
+# Start processing from a specific position
+python lpc_click_remover.py input.wav output.wav --bpm 145 --start 10.5
+
 # Janssen
 python janssen_click_remover.py input.wav output.wav --bpm 145
 
@@ -35,6 +41,19 @@ python janssen_click_remover.py input.wav output.wav --bpm 145
 python spectral_click_remover.py input.wav output.wav --bpm 145 \
     --downbeat-freq 1540 --upbeat-freq 1140
 ```
+
+### Common CLI Arguments
+
+All scripts share these arguments:
+
+| Argument | Description |
+| -------- | ----------- |
+| `--bpm` | Beats per minute (default: 145) |
+| `--duration` | Duration to process in seconds (default: 60) |
+| `--start` | Start position in seconds (default: 0) |
+| `--click-offset` | Manual click offset in ms. Defaults to 0 if not provided |
+| `--beep-duration` | Beep duration in ms (default: 80) |
+| `--quiet` | Suppress progress output |
 
 ### A/B Parameter Tuner
 

@@ -22,6 +22,7 @@ Usage:
 
 import argparse
 import json
+import os
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -381,7 +382,17 @@ Examples:
         default=1,
         help="Parallel workers (-1=all cores, default: 1)",
     )
-    parser.add_argument("--output", type=str, help="Save results to JSON file")
+    parser.add_argument(
+        "--output",
+        type=str,
+        help="Save results to JSON file (default: logs/optimize_TIMESTAMP.json)",
+    )
+    parser.add_argument(
+        "--logs-dir",
+        type=str,
+        default="logs",
+        help="Directory for output JSON files (default: logs)",
+    )
 
     parser.add_argument(
         "--downbeat-freq",
@@ -522,7 +533,16 @@ Examples:
         results.append(result)
         print_result(result)
 
-    if args.output and results:
+    if results:
+        if args.output:
+            output_path = args.output
+        else:
+            os.makedirs(args.logs_dir, exist_ok=True)
+            output_path = os.path.join(
+                args.logs_dir,
+                f"optimize_{datetime.now().strftime('%Y%m%d-%H%M%S')}.json",
+            )
+
         output_data = {
             "timestamp": datetime.now().isoformat(),
             "input_file": args.input,
@@ -546,9 +566,9 @@ Examples:
                 for r in results
             ],
         }
-        with open(args.output, "w") as f:
+        with open(output_path, "w") as f:
             json.dump(output_data, f, indent=2)
-        print(f"\nResults saved to: {args.output}")
+        print(f"\nResults saved to: {output_path}")
 
 
 if __name__ == "__main__":

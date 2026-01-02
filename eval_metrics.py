@@ -609,7 +609,6 @@ def spectral_smoothness_at_boundaries(
         Average spectral discontinuity (lower = better)
     """
     beep_samples = int(beep_duration_ms * sample_rate / 1000)
-    half_fft = n_fft // 2
 
     spectral_diffs = []
 
@@ -787,7 +786,7 @@ def print_blind_metrics(
     else:
         quality = "poor"
         icon = "❌"
-    print(f"\n🎯 CLICK REMOVAL:")
+    print("\n🎯 CLICK REMOVAL:")
     print(f"  {icon} Reduction: {click_db:8.2f} dB  ({quality})")
 
     boundary = metrics["boundary_smoothness"]
@@ -803,7 +802,7 @@ def print_blind_metrics(
     else:
         quality = "poor"
         icon = "❌"
-    print(f"\n🔗 BOUNDARY QUALITY:")
+    print("\n🔗 BOUNDARY QUALITY:")
     print(f"  {icon} Smoothness: {boundary:8.6f}  ({quality})")
 
     spectral = metrics["spectral_smoothness"]
@@ -835,7 +834,7 @@ def print_blind_metrics(
     else:
         quality = "poor"
         icon = "❌"
-    print(f"\n⚡ ENERGY PROFILE:")
+    print("\n⚡ ENERGY PROFILE:")
     print(f"  {icon} Consistency: {energy:8.4f}  ({quality})")
 
     score = compute_blind_score(metrics)
